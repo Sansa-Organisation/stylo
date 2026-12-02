@@ -282,7 +282,13 @@ impl AtRuleType {
             "counter-style" if cfg!(feature = "gecko") => Self::CounterStyle,
             "media" => Self::Media,
             "custom-media" if crate::pref!("layout.css.custom-media.enabled") => Self::CustomMedia,
-            "container" if cfg!(feature = "gecko") => Self::Container,
+            // Kroma patch: Servo builds can parse `@container` too, behind the same pref as
+            // `container-type` (Servo's `layout_css_container_queries_enabled`).
+            "container"
+                if cfg!(feature = "gecko") || crate::pref!("layout.css.container-queries.enabled") =>
+            {
+                Self::Container
+            },
             "supports" => Self::Supports,
             "keyframes" => Self::Keyframes(None),
             "-webkit-keyframes" => Self::Keyframes(Some(VendorPrefix::WebKit)),

@@ -542,7 +542,7 @@ pub mod border {
     }
 }
 
-#[cfg(feature = "gecko")]
+// Kroma patch: available to Servo builds too (see `container` in shorthands.toml).
 pub mod container {
     use super::*;
     pub use crate::properties::generated::shorthands::container::*;

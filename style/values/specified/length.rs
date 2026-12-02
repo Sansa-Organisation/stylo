@@ -140,6 +140,9 @@ impl LengthUnit {
     ) -> Result<Self, ()> {
         let allows_computational_dependence = parsing_mode.allows_computational_dependence();
 
+        // Kroma patch: container units in Servo builds too, behind the container-queries pref.
+        let container_units =
+            cfg!(feature = "gecko") || crate::pref!("layout.css.container-queries.enabled");
         Ok(match_ignore_ascii_case! { unit,
             "px" => Self::Px,
             "in" => Self::In,
@@ -188,12 +191,12 @@ impl LengthUnit {
             "dvi" if !in_page_rule => Self::Dvi,
             // Container query lengths. Inherit the limitation from viewport units since
             // we may fall back to them.
-            "cqw" if !in_page_rule && cfg!(feature = "gecko") => Self::Cqw,
-            "cqh" if !in_page_rule && cfg!(feature = "gecko") => Self::Cqh,
-            "cqi" if !in_page_rule && cfg!(feature = "gecko") => Self::Cqi,
-            "cqb" if !in_page_rule && cfg!(feature = "gecko") => Self::Cqb,
-            "cqmin" if !in_page_rule && cfg!(feature = "gecko") => Self::Cqmin,
-            "cqmax" if !in_page_rule && cfg!(feature = "gecko") => Self::Cqmax,
+            "cqw" if !in_page_rule && container_units => Self::Cqw,
+            "cqh" if !in_page_rule && container_units => Self::Cqh,
+            "cqi" if !in_page_rule && container_units => Self::Cqi,
+            "cqb" if !in_page_rule && container_units => Self::Cqb,
+            "cqmin" if !in_page_rule && container_units => Self::Cqmin,
+            "cqmax" if !in_page_rule && container_units => Self::Cqmax,
             _ => return Err(()),
         })
     }
