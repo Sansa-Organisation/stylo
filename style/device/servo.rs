@@ -364,14 +364,28 @@ impl Device {
         let supports_dark_mode = color_scheme_flags.contains(ColorSchemeFlags::DARK);
         let supports_light_mode = color_scheme_flags.contains(ColorSchemeFlags::LIGHT);
 
+        // If both are supported, use the preferred color scheme to determine whether the user
+        // wants dark mode.
+        if supports_dark_mode && supports_light_mode {
+            return self.color_scheme() == PrefersColorScheme::Dark;
+        }
+
         // If only one is supported, then use dark mode if it was the supported one.
-        if supports_dark_mode != supports_light_mode {
+        if supports_dark_mode || supports_light_mode {
             return supports_dark_mode;
         }
 
-        // If either both or none are supported, then use the preferred color scheme
-        // to determine whether the user wants dark mode.
-        return self.color_scheme() == PrefersColorScheme::Dark;
+        // `color-scheme: normal` (and no `<meta name=color-scheme>`): the page isn't aware of
+        // color schemes, so it gets the default light one whatever the user prefers, as in Gecko
+        // and Blink. <https://drafts.csswg.org/css-color-adjust/#valdef-color-scheme-normal>
+        false
+    }
+
+    /// The `Canvas` system color for a root element with the given `color-scheme`, if that is a
+    /// dark scheme. (A light page's canvas is the embedder's background color.)
+    pub fn dark_canvas_color(&self, color_scheme_flags: ColorSchemeFlags) -> Option<AbsoluteColor> {
+        self.is_dark_color_scheme(color_scheme_flags)
+            .then(|| self.system_color(SystemColor::Canvas, color_scheme_flags))
     }
 
     pub(crate) fn system_color(

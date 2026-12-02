@@ -1066,6 +1066,25 @@ impl ColorScheme {
     pub fn raw_bits(&self) -> u8 {
         self.bits.bits()
     }
+
+    /// The value made of the known keywords in `bits` (`light`, then `dark`, plus `only`), or
+    /// `normal` if there are none. For embedders applying `<meta name=color-scheme>`.
+    pub fn from_bits(bits: ColorSchemeFlags) -> Self {
+        let mut idents = vec![];
+        if bits.contains(ColorSchemeFlags::LIGHT) {
+            idents.push(CustomIdent(crate::Atom::from("light")));
+        }
+        if bits.contains(ColorSchemeFlags::DARK) {
+            idents.push(CustomIdent(crate::Atom::from("dark")));
+        }
+        if idents.is_empty() {
+            return Self::normal();
+        }
+        Self {
+            idents: crate::ArcSlice::from_iter(idents.into_iter()),
+            bits,
+        }
+    }
 }
 
 impl Parse for ColorScheme {
