@@ -1008,7 +1008,7 @@ impl<'a> Cascade<'a> {
                     context.builder.get_inherited_ui().color_scheme_bits();
             },
             MozDefaultAppearance | MathDepth | FontWeight | FontWidth | FontStyle
-            | FontSizeAdjust | ForcedColorAdjust | LineHeight => {},
+            | FontSizeAdjust | ForcedColorAdjust | LineHeight | AccentColor => {},
         }
     }
 

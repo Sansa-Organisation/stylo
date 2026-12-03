@@ -88,6 +88,9 @@ PRIORITARY_PROPERTY_DEPENDENCIES = {
     # It depends on forced-color-adjust because it's one of the
     # "ignored_when_colors_disabled" properties.
     "color-scheme": ["forced-color-adjust"],
+    # Servo: form controls' colors read it through `-servo-accent-color()`. It
+    # depends on color-scheme because of light-dark().
+    "accent-color": ["color-scheme"],
     # Affects all lengths.
     "zoom": [],
     # Affects the `math` keyword font-size.

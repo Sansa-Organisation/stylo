@@ -195,6 +195,10 @@ pub enum Color {
     LightDark(Box<GenericLightDark<Self>>),
     /// The contrast-color function.
     ContrastColor(Box<Color>),
+    /// `-servo-accent-color(<color>)`, for user-agent and user style sheets: the element's
+    /// `accent-color`, or the given color when it's `auto`. Lets form controls follow
+    /// `accent-color`.
+    AccentColorOr(Box<Color>),
     /// Quirksmode-only rule for inheriting color from the body
     InheritFromBodyQuirk,
 }
@@ -603,6 +607,15 @@ impl Color {
                     return Ok(Color::ContrastColor(Box::new(c)));
                 }
 
+                if context.chrome_rules_enabled() {
+                    if let Ok(c) = input.try_parse(|i| {
+                        i.expect_function_matching("-servo-accent-color")?;
+                        i.parse_nested_block(|i| Self::parse_internal(context, i, preserve_authored))
+                    }) {
+                        return Ok(Color::AccentColorOr(Box::new(c)));
+                    }
+                }
+
                 Err(e)
             },
         }
@@ -653,6 +666,11 @@ impl ToCss for Color {
             Color::LightDark(ref ld) => ld.to_css(dest),
             Color::ContrastColor(ref c) => {
                 dest.write_str("contrast-color(")?;
+                c.to_css(dest)?;
+                dest.write_char(')')
+            },
+            Color::AccentColorOr(ref c) => {
+                dest.write_str("-servo-accent-color(")?;
                 c.to_css(dest)?;
                 dest.write_char(')')
             },
@@ -709,7 +727,7 @@ impl Color {
                 item.color
                     .honored_in_forced_colors_mode(context, allow_transparent)
             }),
-            Self::ContrastColor(ref c) => {
+            Self::ContrastColor(ref c) | Self::AccentColorOr(ref c) => {
                 c.honored_in_forced_colors_mode(context, allow_transparent)
             },
         }
@@ -889,6 +907,16 @@ impl Color {
                     ComputedColor::Absolute(ComputedColor::resolve_contrast_color(abs))
                 } else {
                     ComputedColor::ContrastColor(Box::new(computed))
+                }
+            },
+            Color::AccentColorOr(ref fallback) => {
+                // accent-color is a prioritary property, so it is already computed here.
+                let ctx = context.ok_or(())?;
+                match ctx.builder.get_inherited_ui().slow_clone_accent_color() {
+                    crate::values::generics::color::ColorOrAuto::Color(color) => color,
+                    crate::values::generics::color::ColorOrAuto::Auto => {
+                        fallback.to_computed_color(Some(ctx))?
+                    },
                 }
             },
             Color::System(system) => system.compute(context.ok_or(())?),
