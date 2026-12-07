@@ -806,6 +806,39 @@ impl<'a, 'b: 'a> StyleAdjuster<'a, 'b> {
         }
     }
 
+    /// Kroma patch: a `<select>`'s arrow (the element of its UA shadow tree classed
+    /// `-kroma-select-arrow`) is its native appearance, so `appearance: none` on the select drops
+    /// it, as browsers do. (The select is styled before its shadow tree, so its style is there.)
+    #[cfg(feature = "servo")]
+    fn adjust_for_select_arrow<E>(&mut self, element: Option<E>)
+    where
+        E: TElement,
+    {
+        use crate::properties::longhands::appearance::computed_value::T as Appearance;
+        use selectors::attr::CaseSensitivity;
+
+        if !static_prefs::pref!("layout.css.appearance.enabled") {
+            return;
+        }
+        let Some(element) = element else { return };
+        let class = crate::values::AtomIdent::from("-kroma-select-arrow");
+        if !element.has_class(&class, CaseSensitivity::CaseSensitive) {
+            return;
+        }
+        let Some(host) = element.containing_shadow_host() else { return };
+        if !(host.is_html_element() && host.local_name() == &*atom!("select")) {
+            return;
+        }
+        let none = host.borrow_data().is_some_and(|data| {
+            data.styles
+                .get_primary()
+                .is_some_and(|style| *style.get_box().get_appearance() == Appearance::None)
+        });
+        if none {
+            self.style.mutate_box().set_display(Display::None);
+        }
+    }
+
     /// A legacy ::marker (i.e. no 'content') without an author-specified 'font-family'
     /// and 'list-style-type:disc|circle|square|disclosure-closed|disclosure-open'
     /// is assigned 'font-family:-moz-bullet-font'. (This is for <ul><li> etc.)
@@ -1085,6 +1118,8 @@ impl<'a, 'b: 'a> StyleAdjuster<'a, 'b> {
         #[cfg(feature = "gecko")]
         self.adjust_for_ruby(element);
         self.adjust_for_appearance(element);
+        #[cfg(feature = "servo")]
+        self.adjust_for_select_arrow(element);
         #[cfg(feature = "gecko")]
         self.adjust_for_marker_pseudo(author_or_user_specified_properties);
         if !try_tactic.is_empty() {
