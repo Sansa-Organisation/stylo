@@ -1320,7 +1320,11 @@ impl ElementAnimationSet {
         };
 
         // If the style of this element is display:none, then cancel all active transitions.
-        if after_change_style.get_box().get_display().is_none() {
+        // Kroma patch: unless a transition of `display` itself (`allow-discrete`) keeps the
+        // element displayed until it ends: that's how exit transitions work
+        // (<https://drafts.csswg.org/css-display-4/#display-animation>).
+        let display_none = after_change_style.get_box().get_display().is_none();
+        if display_none && !might_need_transitions_update {
             self.cancel_active_transitions();
             return;
         }
@@ -1365,6 +1369,21 @@ impl ElementAnimationSet {
             transition.state = AnimationState::Canceled;
             self.dirty = true;
         }
+
+        if display_none && !self.has_running_display_transition() {
+            self.cancel_active_transitions();
+        }
+    }
+
+    /// Kroma patch: whether a transition of `display` is running (one that keeps an element
+    /// displayed while its after-change style is `display: none`).
+    fn has_running_display_transition(&self) -> bool {
+        self.transitions.iter().any(|transition| {
+            transition.state != AnimationState::Finished
+                && transition.state != AnimationState::Canceled
+                && transition.property_animation.property_id()
+                    == PropertyDeclarationId::Longhand(LonghandId::Display)
+        })
     }
 
     fn start_transition_if_applicable(

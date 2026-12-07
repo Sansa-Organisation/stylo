@@ -3700,12 +3700,26 @@ gecko_ffi_name = "mTopLayer"
 type = "TopLayer"
 initial = "computed::TopLayer::None"
 
+# Kroma patch: whether the element actually renders in the top layer, derived by the style adjuster
+# from `overlay` and the document's top layer (an author can't put an element there with
+# `overlay: auto`). Set directly only for ::backdrop.
 [-servo-top-layer]
 struct = "box"
 engine = "servo"
 spec = "Internal (not web-exposed)"
 animation_type = "none"
 enabled_in = "ua"
+affects = "layout"
+type = "TopLayer"
+initial = "computed::TopLayer::None"
+
+# Kroma patch: the UA sheet makes it `auto !important` for elements in the top layer; a transition
+# of it (`transition: overlay 0.2s allow-discrete`) keeps a closing popover or dialog there until
+# the transition ends.
+[overlay]
+struct = "box"
+engine = "servo"
+spec = "https://drafts.csswg.org/css-position-4/#overlay"
 affects = "layout"
 type = "TopLayer"
 initial = "computed::TopLayer::None"

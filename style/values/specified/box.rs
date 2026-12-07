@@ -2239,7 +2239,8 @@ impl Zoom {
 
 pub use crate::values::generics::box_::PositionProperty;
 
-/// Whether an element lives in the top layer. Set by UA sheets.
+/// Whether an element lives in the top layer. Set by UA sheets. Also the value of `overlay`
+/// (Kroma patch), which animates like `display` (see `animated_properties.mako.rs`).
 #[allow(missing_docs)]
 #[derive(
     Clone,
@@ -2254,6 +2255,7 @@ pub use crate::values::generics::box_::PositionProperty;
     PartialEq,
     Serialize,
     SpecifiedValueInfo,
+    ToAnimatedValue,
     ToComputedValue,
     ToCss,
     ToResolvedValue,

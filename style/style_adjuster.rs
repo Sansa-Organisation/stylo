@@ -141,6 +141,22 @@ impl<'a, 'b: 'a> StyleAdjuster<'a, 'b> {
     ///    Any position value other than 'absolute' and 'fixed' are
     ///    computed to 'absolute' if the element is in a top layer.
     ///
+    /// Kroma patch: <https://drafts.csswg.org/css-position-4/#overlay>. An element renders in the
+    /// top layer while it's in the document's top layer (or waiting to leave it) and its `overlay`
+    /// is `auto`: the UA sheet's `!important` rule while it's there, then a transition of it while
+    /// it leaves. `overlay: auto` on any other element does nothing.
+    #[cfg(feature = "servo")]
+    fn adjust_for_overlay<E: TElement>(&mut self, element: Option<E>) {
+        use crate::values::computed::TopLayer;
+        if self.style.pseudo.is_some()
+            || self.style.get_box().slow_clone_overlay() != TopLayer::Auto
+            || !element.is_some_and(|e| e.is_in_top_layer())
+        {
+            return;
+        }
+        self.style.mutate_box().set__servo_top_layer(TopLayer::Auto);
+    }
+
     fn adjust_for_top_layer(&mut self) {
         if !self.style.in_top_layer() {
             return;
@@ -1050,6 +1066,8 @@ impl<'a, 'b: 'a> StyleAdjuster<'a, 'b> {
             self.adjust_for_fieldset_content();
             self.adjust_for_text_control_editing_root();
         }
+        #[cfg(feature = "servo")]
+        self.adjust_for_overlay(element);
         self.adjust_for_top_layer();
         self.blockify_if_necessary(layout_parent_style, element);
         #[cfg(feature = "gecko")]

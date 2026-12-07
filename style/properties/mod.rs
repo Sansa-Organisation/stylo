@@ -669,6 +669,11 @@ impl LonghandId {
     #[inline]
     pub fn is_discrete_animatable(self) -> bool {
         // `display` is discrete but has a custom Animate impl, so it's not in the set.
+        // Kroma patch: so is `overlay` (it only transitions with `allow-discrete`).
+        #[cfg(feature = "servo")]
+        if self == LonghandId::Overlay {
+            return true;
+        }
         LonghandIdSet::discrete_animatable().contains(self) || self == LonghandId::Display
     }
 

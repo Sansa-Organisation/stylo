@@ -45,9 +45,11 @@ pub enum PseudoElement {
     // APPLIES_TO_PLACEHOLDER properties expect!
     FirstLetter,
     FirstLine,
+    // Kroma patch: eager so that its transitions run (`dialog::backdrop { transition: … }`). Only
+    // generated for elements in the top layer (`TElement::may_generate_pseudo`).
+    Backdrop,
 
     // Non-eager pseudos.
-    Backdrop,
     DetailsContent,
     Marker,
 
@@ -119,7 +121,7 @@ impl ::selectors::parser::PseudoElement for PseudoElement {
 }
 
 /// The number of eager pseudo-elements. Keep this in sync with cascade_type.
-pub const EAGER_PSEUDO_COUNT: usize = 5;
+pub const EAGER_PSEUDO_COUNT: usize = 6;
 
 impl PseudoElement {
     /// Gets the canonical index of this eagerly-cascaded pseudo-element.
@@ -249,9 +251,9 @@ impl PseudoElement {
             | PseudoElement::Before
             | PseudoElement::FirstLetter
             | PseudoElement::FirstLine
-            | PseudoElement::Selection => PseudoElementCascadeType::Eager,
-            PseudoElement::Backdrop
-            | PseudoElement::ColorSwatch
+            | PseudoElement::Selection
+            | PseudoElement::Backdrop => PseudoElementCascadeType::Eager,
+            PseudoElement::ColorSwatch
             | PseudoElement::FileSelectorButton
             | PseudoElement::Marker
             | PseudoElement::Placeholder

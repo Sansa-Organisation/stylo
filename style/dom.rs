@@ -572,6 +572,14 @@ pub trait TElement:
     {
     }
 
+    /// Kroma patch: whether this element is in its document's top layer, including one whose
+    /// removal waits for its `overlay` transition to end
+    /// (<https://drafts.csswg.org/css-position-4/#request-an-element-to-be-removed-from-the-top-layer>).
+    /// Asked of elements whose `overlay` is `auto`, and of dialogs and popovers for ::backdrop.
+    fn is_in_top_layer(&self) -> bool {
+        false
+    }
+
     /// Whether a given element may generate a pseudo-element.
     ///
     /// This is useful to avoid computing, for example, pseudo styles for
@@ -591,6 +599,12 @@ pub trait TElement:
             pseudo.is_eager(),
             "Someone called may_generate_pseudo with a non-eager pseudo."
         );
+        // Kroma patch: ::backdrop is eager in Servo (so it animates), but only exists for
+        // elements in the top layer.
+        #[cfg(feature = "servo")]
+        if *pseudo == PseudoElement::Backdrop {
+            return self.is_in_top_layer();
+        }
         !pseudo.is_first_line() || crate::pref!("layout.css.first-line.enabled", gecko = true)
     }
 

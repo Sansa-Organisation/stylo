@@ -688,6 +688,41 @@ impl ToAnimatedZero for Display {
     }
 }
 
+/// Kroma patch: <https://drafts.csswg.org/css-position-4/#overlay> animates like `display`: when
+/// one end is `none`, it stays `auto` for the whole transition, so an element leaving the top
+/// layer stays there until its exit transition ends.
+impl Animate for crate::values::computed::TopLayer {
+    #[inline]
+    fn animate(&self, other: &Self, procedure: Procedure) -> Result<Self, ()> {
+        use crate::values::computed::TopLayer;
+        match procedure {
+            Procedure::Interpolate { progress } => {
+                let (this_weight, other_weight) = procedure.weights();
+                match (*self, *other) {
+                    (_, TopLayer::None) => Ok(if this_weight > 0.0 { *self } else { *other }),
+                    (TopLayer::None, _) => Ok(if other_weight > 0.0 { *other } else { *self }),
+                    _ => Ok(if progress >= 0.5 { *other } else { *self }),
+                }
+            },
+            _ => Err(()),
+        }
+    }
+}
+
+impl ComputeSquaredDistance for crate::values::computed::TopLayer {
+    #[inline]
+    fn compute_squared_distance(&self, other: &Self) -> Result<SquaredDistance, ()> {
+        Ok(SquaredDistance::from_sqrt(if *self == *other { 0. } else { 1. }))
+    }
+}
+
+impl ToAnimatedZero for crate::values::computed::TopLayer {
+    #[inline]
+    fn to_animated_zero(&self) -> Result<Self, ()> {
+        Err(())
+    }
+}
+
 /// <https://drafts.csswg.org/css-contain-3/#content-visibility-animation>
 #[cfg(feature = "gecko")]
 impl Animate for ContentVisibility {

@@ -550,9 +550,28 @@ trait PrivateMatchMethods: TElement {
         use crate::animation::AnimationSetKey;
         use crate::dom::TDocument;
 
+        // Kroma patch: @starting-style (it was only resolved for Gecko).
+        let starting_values = Self::needs_starting_style(
+            old_styles.primary.as_deref(),
+            new_resolved_styles.primary_style(),
+        )
+        .then(|| {
+            let new_primary = new_resolved_styles.primary_style();
+            StyleResolverForElement::new(
+                *self,
+                context,
+                RuleInclusion::All,
+                PseudoElementResolution::IfApplicable,
+            )
+            .resolve_starting_style(new_primary)
+        })
+        .flatten()
+        .map(|style| style.0)
+        .filter(|style| !style.get_box().get_display().is_none());
         let style_changed = self.process_animations_for_style(
             context,
             &mut old_styles.primary,
+            starting_values,
             new_resolved_styles.primary_style_mut(),
             /* pseudo_element = */ None,
         );
@@ -611,6 +630,25 @@ trait PrivateMatchMethods: TElement {
             new_resolved_styles,
             PseudoElement::After,
         );
+        // Kroma patch: a top-layer element's ::backdrop (eager for those, see `may_generate_pseudo`).
+        self.process_animations_for_pseudo(
+            context,
+            old_styles,
+            new_resolved_styles,
+            PseudoElement::Backdrop,
+        );
+    }
+
+    /// Kroma patch: whether the before-change style for transitions is the @starting-style one:
+    /// the element had no style yet, or it stops being `display: none`
+    /// (<https://drafts.csswg.org/css-transitions-2/#defining-before-change-style>).
+    #[cfg(feature = "servo")]
+    fn needs_starting_style(old: Option<&ComputedValues>, new: &ComputedValues) -> bool {
+        use crate::rule_tree::RuleTree;
+        new.get_ui().specifies_transitions()
+            && !new.get_box().get_display().is_none()
+            && old.is_none_or(|old| old.get_box().get_display().is_none())
+            && RuleTree::has_starting_style(new.rules())
     }
 
     #[cfg(feature = "servo")]
@@ -637,9 +675,36 @@ trait PrivateMatchMethods: TElement {
         };
 
         let old_style = old_styles.pseudos.get(&pseudo_element).cloned();
+        // Kroma patch: @starting-style for pseudo-elements (`dialog[open]::backdrop`).
+        let starting_values = if Self::needs_starting_style(old_style.as_deref(), &style) {
+            let inputs = CascadeInputs {
+                rules: Some(style.rules().clone()),
+                visited_rules: style.visited_rules().cloned(),
+                flags: style.flags.for_cascade_inputs(),
+                included_cascade_flags: RuleCascadeFlags::STARTING_STYLE,
+            };
+            Some(
+                StyleResolverForElement::new(
+                    *self,
+                    context,
+                    RuleInclusion::All,
+                    PseudoElementResolution::IfApplicable,
+                )
+                .cascade_style_and_visited_for_pseudo_with_default_parents(
+                    inputs,
+                    &pseudo_element,
+                    &new_resolved_styles.primary,
+                )
+                .0,
+            )
+            .filter(|style| !style.get_box().get_display().is_none())
+        } else {
+            None
+        };
         self.process_animations_for_style(
             context,
             &old_style,
+            starting_values,
             &style,
             Some(pseudo_element.clone()),
         );
@@ -701,6 +766,7 @@ trait PrivateMatchMethods: TElement {
         &self,
         context: &mut StyleContext<Self>,
         old_values: &Option<Arc<ComputedValues>>,
+        starting_values: Option<Arc<ComputedValues>>,
         new_values: &Arc<ComputedValues>,
         pseudo_element: Option<PseudoElement>,
     ) -> bool {
@@ -715,9 +781,11 @@ trait PrivateMatchMethods: TElement {
             pseudo_element,
         );
 
+        // Kroma patch: the before-change style is the @starting-style one when there is one.
+        let before_change_values = starting_values.as_ref().or(old_values.as_ref());
         let might_need_transitions_update = self.might_need_transitions_update(
             context,
-            old_values.as_deref(),
+            before_change_values.map(|s| &**s),
             new_values,
             pseudo_element,
         );
@@ -758,7 +826,7 @@ trait PrivateMatchMethods: TElement {
         animation_set.update_transitions_for_new_style(
             might_need_transitions_update,
             &shared_context,
-            old_values.as_ref(),
+            before_change_values,
             after_change_style.as_ref().unwrap_or(new_values),
         );
 
