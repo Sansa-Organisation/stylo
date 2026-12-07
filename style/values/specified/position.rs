@@ -742,6 +742,10 @@ impl PositionTryFallbacksList {
 
 impl Parse for PositionTryFallbacksList {
     fn parse(context: &ParserContext, input: &mut Parser) -> Result<Self, ParseError> {
+        // Kroma patch: Servo doesn't lay out position-try fallbacks yet.
+        if !cfg!(feature = "gecko") {
+            return Err(ParseError::custom(StyleParseErrorKind::UnspecifiedError));
+        }
         if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
             return Ok(Self::none());
         }
@@ -1499,6 +1503,10 @@ impl PositionArea {
 
 impl Parse for PositionArea {
     fn parse(context: &ParserContext, input: &mut Parser) -> Result<Self, ParseError> {
+        // Kroma patch: Servo doesn't lay out `position-area` yet.
+        if !cfg!(feature = "gecko") {
+            return Err(ParseError::custom(StyleParseErrorKind::UnspecifiedError));
+        }
         Self::parse_internal(context, input, /* allow_none = */ true)
     }
 }

@@ -647,8 +647,10 @@ fn parse_self_position(
         "self-end" => AlignFlags::SELF_END,
         "left" if axis == AxisDirection::Inline => AlignFlags::LEFT,
         "right" if axis == AxisDirection::Inline => AlignFlags::RIGHT,
+        // Kroma patch: Servo doesn't lay out `anchor-center` yet.
         "anchor-center"
             if matches!(allow_anchor_center, AllowAnchorCenter::Yes)
+                && cfg!(feature = "gecko")
                 && crate::pref!("layout.css.anchor-positioning.enabled", gecko = true) =>
         {
             AlignFlags::ANCHOR_CENTER
@@ -667,7 +669,7 @@ fn list_self_position_keywords(f: KeywordsCollectFn, axis: AxisDirection) {
         "self-end",
     ]);
 
-    if crate::pref!("layout.css.anchor-positioning.enabled", gecko = true) {
+    if cfg!(feature = "gecko") && crate::pref!("layout.css.anchor-positioning.enabled", gecko = true) {
         f(&["anchor-center"]);
     }
 

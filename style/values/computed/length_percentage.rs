@@ -608,7 +608,6 @@ pub enum AllowAnchorPosResolutionInCalcPercentage {
 }
 
 impl AllowAnchorPosResolutionInCalcPercentage {
-    #[cfg(feature = "gecko")]
     /// Get the `anchor-size()` resolution axis.
     pub fn to_axis(&self) -> PhysicalAxis {
         match self {
@@ -783,6 +782,99 @@ impl CalcLengthPercentage {
         let mut node = self.node.clone();
         node.map_node(|node| resolve_anchor_functions(node, allowed, params))?;
         Ok((node, self.clamping_mode))
+    }
+}
+
+/// Resolves `anchor()` and `anchor-size()` against laid-out anchors (Servo resolves them in
+/// layout, which implements this).
+#[cfg(feature = "servo")]
+pub trait AnchorResolver {
+    /// The offset an `anchor()` gives the inset property on `prop_side`, or `None` if it's
+    /// invalid (no acceptable anchor element).
+    fn anchor(
+        &self,
+        target: &crate::values::generics::position::TreeScoped<crate::values::DashedIdent>,
+        side: &AnchorSide,
+        prop_side: PhysicalSide,
+    ) -> Option<Length>;
+
+    /// The length an `anchor-size()` gives in a property of `axis`, or `None` if it's invalid.
+    fn anchor_size(
+        &self,
+        target: &crate::values::generics::position::TreeScoped<crate::values::DashedIdent>,
+        axis: PhysicalAxis,
+        size: crate::values::generics::length::AnchorSizeKeyword,
+    ) -> Option<Length>;
+}
+
+#[cfg(feature = "servo")]
+impl CalcLengthPercentage {
+    /// Replaces the anchor functions in this `calc()` with the lengths `resolver` gives (or their
+    /// fallbacks), or returns an error if one is invalid and has no fallback.
+    pub fn resolve_anchors(
+        &self,
+        allowed: AllowAnchorPosResolutionInCalcPercentage,
+        resolver: &dyn AnchorResolver,
+    ) -> Result<LengthPercentage, ()> {
+        fn fallback(
+            fallback: Option<&Box<GenericAnchorFunctionFallback<ComputedLeaf>>>,
+            allowed: AllowAnchorPosResolutionInCalcPercentage,
+            resolver: &dyn AnchorResolver,
+        ) -> Result<Option<CalcNode>, ()> {
+            let fallback = fallback.ok_or(())?;
+            let mut node = fallback.node.clone();
+            node.map_node(|node| resolve(node, allowed, resolver))?;
+            Ok(Some(node))
+        }
+
+        fn resolve(
+            node: &CalcNode,
+            allowed: AllowAnchorPosResolutionInCalcPercentage,
+            resolver: &dyn AnchorResolver,
+        ) -> Result<Option<CalcNode>, ()> {
+            match node {
+                CalcNode::Anchor(f) => {
+                    let AllowAnchorPosResolutionInCalcPercentage::Both(side) = allowed else {
+                        return Err(());
+                    };
+                    let anchor_side: AnchorSide = (&f.side).into();
+                    let resolved = anchor_side
+                        .valid_for(side)
+                        .then(|| resolver.anchor(&f.target_element, &anchor_side, side))
+                        .flatten();
+                    match resolved {
+                        Some(length) => Ok(Some(CalcNode::Leaf(ComputedLeaf::Length(length)))),
+                        None => fallback(f.fallback.as_ref(), allowed, resolver),
+                    }
+                },
+                CalcNode::AnchorSize(f) => {
+                    match resolver.anchor_size(&f.target_element, allowed.to_axis(), f.size) {
+                        Some(length) => Ok(Some(CalcNode::Leaf(ComputedLeaf::Length(length)))),
+                        None => fallback(f.fallback.as_ref(), allowed, resolver),
+                    }
+                },
+                _ => Ok(None),
+            }
+        }
+
+        let mut node = self.node.clone();
+        node.map_node(|node| resolve(node, allowed, resolver))?;
+        Ok(LengthPercentage::new_calc(node, self.clamping_mode))
+    }
+}
+
+#[cfg(feature = "servo")]
+impl LengthPercentage {
+    /// Resolves the anchor functions in this value (see `CalcLengthPercentage::resolve_anchors`).
+    pub fn resolve_anchors(
+        &self,
+        allowed: AllowAnchorPosResolutionInCalcPercentage,
+        resolver: &dyn AnchorResolver,
+    ) -> Result<Self, ()> {
+        match self.unpack() {
+            Unpacked::Calc(calc) => calc.resolve_anchors(allowed, resolver),
+            _ => Ok(self.clone()),
+        }
     }
 }
 
